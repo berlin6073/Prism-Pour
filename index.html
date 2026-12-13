@@ -1,0 +1,1742 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05060e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Prism Pour — Additive Color Sort</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #05060e;
+      --panel: rgba(14, 20, 40, .72);
+      --line: rgba(157, 189, 255, .15);
+      --line-bright: rgba(157, 205, 255, .32);
+      --text: #f4f7ff;
+      --muted: #8793b8;
+      --cyan: #74f4ff;
+      --violet: #a99cff;
+      --pink: #ff79df;
+      --amber: #ffd66e;
+      --ease: cubic-bezier(.22, .8, .2, 1);
+      --font: "Inter", "SF Pro Display", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: var(--font);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      background:
+        radial-gradient(1200px 800px at 50% -12%, rgba(75, 105, 255, .23), transparent 60%),
+        radial-gradient(900px 720px at 88% 16%, rgba(255, 72, 205, .10), transparent 64%),
+        radial-gradient(820px 640px at 8% 76%, rgba(30, 225, 255, .075), transparent 66%),
+        var(--bg);
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -3;
+      background-image: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .02) 0 1px, transparent 1.5px);
+      background-size: 34px 34px;
+      opacity: .35;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.8), transparent 78%);
+    }
+    button { color: inherit; font: inherit; }
+    ::selection { background: rgba(116, 244, 255, .28); }
+
+    .ambient { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -2; }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: .5;
+      animation: drift 22s ease-in-out infinite alternate;
+    }
+    .orb.one {
+      width: 620px; height: 620px; top: -320px; left: 50%;
+      transform: translateX(-50%);
+      background: radial-gradient(circle, rgba(70, 130, 255, .42), transparent 67%);
+    }
+    .orb.two {
+      width: 460px; height: 460px; top: 22%; right: -230px;
+      background: radial-gradient(circle, rgba(255, 80, 205, .22), transparent 68%);
+      animation-delay: -7s;
+    }
+    .orb.three {
+      width: 520px; height: 520px; bottom: -260px; left: -190px;
+      background: radial-gradient(circle, rgba(30, 225, 255, .17), transparent 68%);
+      animation-delay: -13s;
+    }
+    .bokeh {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(190, 225, 255, .14);
+      background: radial-gradient(circle at 35% 30%, rgba(220, 245, 255, .08), transparent 62%);
+      animation: float 16s ease-in-out infinite alternate;
+    }
+    .bokeh.b1 { width: 16px; height: 16px; top: 18%; left: 9%; animation-delay: -2s; }
+    .bokeh.b2 { width: 8px; height: 8px; top: 58%; left: 4%; animation-delay: -9s; }
+    .bokeh.b3 { width: 22px; height: 22px; top: 12%; right: 12%; animation-delay: -5s; }
+    .bokeh.b4 { width: 10px; height: 10px; top: 72%; right: 7%; animation-delay: -12s; }
+    .bokeh.b5 { width: 5px; height: 5px; top: 38%; right: 22%; animation-delay: -4s; }
+    @keyframes drift { from { transform: translate3d(-24px, 18px, 0) scale(1); } to { transform: translate3d(28px, -22px, 0) scale(1.08); } }
+    @keyframes float { from { transform: translateY(-8px); opacity: .45; } to { transform: translateY(14px); opacity: .9; } }
+
+    .app {
+      width: min(1180px, 100%);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 22px clamp(14px, 3.6vw, 42px) 28px;
+      display: flex;
+      flex-direction: column;
+    }
+    .site-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .brand-mark {
+      width: 44px; height: 44px;
+      filter: drop-shadow(0 0 16px rgba(100, 230, 255, .3));
+    }
+    .brand-name { font-size: 14px; font-weight: 850; letter-spacing: .17em; line-height: 1; }
+    .brand-sub { margin-top: 5px; font-size: 9px; letter-spacing: .19em; color: var(--muted); font-weight: 700; }
+    .head-actions { display: flex; align-items: center; gap: 9px; }
+    .icon-btn {
+      width: 42px; height: 42px;
+      display: grid; place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color .2s ease, background .2s ease, color .2s ease, transform .2s ease;
+      backdrop-filter: blur(10px);
+    }
+    .icon-btn:hover { color: var(--text); border-color: rgba(116, 244, 255, .4); background: rgba(116, 244, 255, .08); transform: translateY(-2px); }
+    .icon-btn:focus-visible, .btn:focus-visible, .level-dot:focus-visible, .bottle-button:focus-visible, .modal-close:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 4px;
+    }
+    .icon-btn svg { width: 18px; height: 18px; }
+    .sound-btn .mute { display: none; }
+    .sound-btn.muted .wave { display: none; }
+    .sound-btn.muted .mute { display: block; }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 28px;
+      margin-top: clamp(30px, 5.4vh, 62px);
+    }
+    .eyebrow {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+      color: var(--cyan);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+    .eyebrow .sep { color: rgba(160, 185, 230, .35); }
+    .pulse-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan), 0 0 28px rgba(116, 244, 255, .65);
+      animation: pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.5); opacity: 1; } }
+    h1 {
+      margin: 12px 0 0;
+      font-size: clamp(46px, 7vw, 82px);
+      line-height: .88;
+      letter-spacing: -.07em;
+      font-weight: 850;
+    }
+    h1 .grad {
+      background: linear-gradient(100deg, #ffffff 8%, #b8f8ff 30%, #a79cff 56%, #ff9ce4 88%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 24px rgba(125, 200, 255, .18));
+    }
+    .sub { margin: 15px 0 0; max-width: 410px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+
+    .stats { display: flex; gap: 10px; flex-shrink: 0; }
+    .stat {
+      position: relative;
+      min-width: 104px;
+      padding: 12px 17px 13px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      overflow: hidden;
+      background: linear-gradient(155deg, rgba(25, 35, 70, .82), rgba(9, 13, 29, .74));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 14px 40px rgba(0, 0, 0, .12);
+      backdrop-filter: blur(12px);
+    }
+    .stat::after {
+      content: "";
+      position: absolute; inset: 0;
+      background: linear-gradient(115deg, rgba(255,255,255,.09), transparent 38%);
+      pointer-events: none;
+    }
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .stat-label { color: var(--muted); font-size: 9px; letter-spacing: .17em; font-weight: 750; }
+    .stat strong {
+      display: block;
+      margin-top: 3px;
+      font-size: clamp(21px, 2.5vw, 29px);
+      line-height: 1;
+      letter-spacing: -.04em;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .chain {
+      border: 1px solid rgba(116, 244, 255, .25);
+      border-radius: 999px;
+      padding: 2px 7px 3px;
+      color: var(--cyan);
+      background: rgba(116, 244, 255, .06);
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      transition: color .25s ease, border-color .25s ease, background .25s ease, box-shadow .25s ease;
+    }
+    .chain.hot {
+      color: var(--amber);
+      border-color: rgba(255, 214, 110, .4);
+      background: rgba(255, 214, 110, .08);
+      box-shadow: 0 0 18px rgba(255, 214, 110, .18);
+    }
+    .score-stat { min-width: 133px; }
+    .bump { animation: bump .38s var(--ease); }
+    @keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.16); color: #c9fbff; } 100% { transform: scale(1); } }
+    .progress-card {
+      margin-top: 22px;
+      padding: 14px 17px 13px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(17, 24, 48, .66), rgba(8, 12, 26, .5));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045), 0 18px 50px rgba(0, 0, 0, .1);
+      backdrop-filter: blur(16px);
+    }
+    .progress-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 9px; }
+    .progress-label { color: var(--muted); font-size: 9px; font-weight: 750; letter-spacing: .16em; }
+    .progress-meta { color: rgba(180, 200, 240, .6); font-size: 9px; font-weight: 650; letter-spacing: .06em; }
+    .progress-track { height: 5px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .07); }
+    .progress-bar {
+      height: 100%;
+      width: 10%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--cyan), #7f9cff 55%, var(--pink));
+      box-shadow: 0 0 18px rgba(116, 244, 255, .5);
+      transition: width .55s var(--ease);
+    }
+    .level-dots { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 11px; }
+    .level-dot {
+      position: relative;
+      height: 26px;
+      border: 1px solid rgba(157, 189, 255, .12);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .018);
+      color: rgba(160, 178, 214, .55);
+      font-size: 8px;
+      font-weight: 750;
+      letter-spacing: .04em;
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .level-dot:hover:not(:disabled) { color: var(--text); border-color: rgba(157, 205, 255, .28); background: rgba(255, 255, 255, .045); transform: translateY(-1px); }
+    .level-dot.done { color: #c7f9ff; border-color: rgba(116, 244, 255, .24); background: rgba(80, 220, 255, .07); }
+    .level-dot.done::after {
+      content: "";
+      position: absolute; left: 50%; bottom: 3px;
+      width: 3px; height: 3px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+      transform: translateX(-50%);
+    }
+    .level-dot.active {
+      color: #06111f;
+      border-color: transparent;
+      background: linear-gradient(120deg, #7df4ff, #a79dff);
+      box-shadow: 0 0 20px rgba(110, 220, 255, .24);
+    }
+    .level-dot.active::after { background: #06111f; box-shadow: none; }
+    .level-dot:disabled { opacity: .32; cursor: default; }
+
+    .stage {
+      position: relative;
+      isolation: isolate;
+      margin-top: 24px;
+      padding: clamp(24px, 4vw, 44px) clamp(8px, 2vw, 26px) clamp(32px, 4.4vw, 48px);
+      border-radius: 34px;
+      background:
+        radial-gradient(ellipse at 50% 72%, rgba(92, 140, 255, .13), transparent 64%),
+        linear-gradient(180deg, rgba(255, 255, 255, .012), transparent 32%);
+    }
+    .stage::before {
+      content: "";
+      position: absolute; inset: 0;
+      border: 1px solid rgba(157, 189, 255, .07);
+      border-radius: inherit;
+      pointer-events: none;
+    }
+    .stage-glow {
+      position: absolute;
+      left: 50%; bottom: 7%;
+      z-index: 0;
+      width: min(720px, 92%);
+      height: 50%;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(88, 134, 255, .17), transparent 70%);
+      filter: blur(22px);
+      pointer-events: none;
+    }
+    .stage-grid {
+      position: absolute;
+      left: 8%; right: 8%; bottom: 32px;
+      z-index: 0;
+      height: 130px;
+      opacity: .24;
+      background:
+        linear-gradient(90deg, transparent 49.6%, rgba(140, 190, 255, .16) 50%, transparent 50.4%),
+        repeating-linear-gradient(90deg, transparent 0 58px, rgba(140, 190, 255, .08) 58px 59px);
+      mask-image: linear-gradient(180deg, transparent, #000 50%, transparent);
+      transform: perspective(330px) rotateX(62deg);
+      transform-origin: bottom;
+      pointer-events: none;
+    }
+    .shelf {
+      position: absolute;
+      left: 7%; right: 7%; bottom: 36px;
+      z-index: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(154, 205, 255, .32), transparent);
+      box-shadow: 0 20px 55px rgba(80, 140, 255, .15);
+      pointer-events: none;
+    }
+    .board {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+      justify-items: center;
+      align-items: end;
+      gap: clamp(16px, 2.4vw, 28px) clamp(7px, 1.35vw, 18px);
+      width: 100%;
+      max-width: calc(var(--cols, 5) * 96px);
+      margin: 0 auto;
+    }
+    .stream-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      width: 100%; height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .bottle-button {
+      position: relative;
+      width: 100%;
+      max-width: 68px;
+      aspect-ratio: 120 / 500;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+      transform-origin: 50% 92%;
+      transition: transform .28s var(--ease), filter .28s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bottle-button:hover { transform: translateY(-6px) scale(1.015); }
+    .bottle-button.selected {
+      transform: translateY(-12px) scale(1.03);
+      filter: drop-shadow(0 0 14px var(--halo, #6ea8ff)) drop-shadow(0 16px 26px rgba(0, 0, 0, .4));
+    }
+    .bottle-button.complete { filter: drop-shadow(0 0 10px var(--halo, #6ea8ff)); }
+    .bottle-button.pouring {
+      z-index: 7;
+      transform: translateX(var(--shift, 0px)) translateY(-17px) rotate(var(--tilt, 0deg));
+      filter: drop-shadow(0 0 18px var(--halo, #6ea8ff));
+      transition: transform .26s var(--ease), filter .26s ease;
+    }
+    .bottle-button.pour-target { transform: translateY(-4px) scale(1.02); }
+    .bottle-button.just-poured { animation: bottleBounce .55s var(--ease); }
+    .bottle-button.shake { animation: shake .42s ease; }
+    @keyframes bottleBounce {
+      0% { transform: translateY(0) scale(1); }
+      30% { transform: translateY(-7px) scale(1.035); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px) rotate(-1deg); }
+      40% { transform: translateX(5px) rotate(1deg); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .bottle-svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .liquid-layer { transform-box: fill-box; transform-origin: 50% 100%; }
+    .liquid-layer.is-poured {
+      animation-name: liquidDrop;
+      animation-duration: calc(.3s + var(--fall, 90) * .6ms);
+      animation-timing-function: cubic-bezier(.45, .02, .85, .45);
+      animation-delay: calc(var(--drop-order, 0) * 38ms);
+      animation-fill-mode: both;
+    }
+    @keyframes liquidDrop {
+      0% { transform: translateY(calc(var(--fall, 90) * -1px)); }
+      58% { transform: translateY(0); animation-timing-function: ease-out; }
+      72% { transform: translateY(-5px) scaleY(1.035); animation-timing-function: ease-in; }
+      86% { transform: translateY(1.6px) scaleY(.985); animation-timing-function: ease-out; }
+      100% { transform: translateY(0) scaleY(1); }
+    }
+    .surface-ripple {
+      transform-box: fill-box;
+      transform-origin: center;
+      opacity: 0;
+      animation: surfaceRipple .9s ease-out forwards;
+      animation-delay: .5s;
+    }
+    @keyframes surfaceRipple {
+      0% { opacity: .7; transform: scale(.6); }
+      100% { opacity: 0; transform: scale(1.2); }
+    }
+    .liquid-glow-in { animation: liquidGlowIn .5s ease .18s both; }
+    @keyframes liquidGlowIn { from { opacity: 0; } to { opacity: .5; } }
+    .liquid-fade-in { animation: liquidFadeIn .5s ease both; }
+    @keyframes liquidFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .bubbles circle { transform-box: fill-box; transform-origin: center; animation: bubbleFloat 5.5s ease-in-out infinite; }
+    .bubbles circle:nth-child(2) { animation-duration: 6.8s; animation-delay: -2.1s; }
+    .bubbles circle:nth-child(3) { animation-duration: 4.9s; animation-delay: -3.4s; }
+    @keyframes bubbleFloat {
+      0%, 100% { transform: translateY(2px); }
+      50% { transform: translateY(-7px); }
+    }
+    .stream { fill: none; stroke-linecap: round; }
+    .stream-group { transition: opacity .3s ease; }
+    .stream-group.fade { opacity: 0; }
+    .splash-dot { transform-box: fill-box; transform-origin: center; animation: splash .45s ease-out both; }
+    @keyframes splash {
+      0% { opacity: .9; transform: translate(0, 0) scale(.5); }
+      100% { opacity: 0; transform: translate(var(--sx, 0px), var(--sy, 8px)) scale(1.2); }
+    }
+    .floater {
+      position: absolute;
+      z-index: 8;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 850;
+      letter-spacing: -.02em;
+      text-shadow: 0 0 18px currentColor;
+      pointer-events: none;
+      white-space: nowrap;
+      animation: floatUp 1.05s var(--ease) forwards;
+    }
+    .floater small { display: block; margin-top: 2px; font-size: 8px; letter-spacing: .16em; opacity: .8; text-align: center; }
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, -30%) scale(.8); }
+      18% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -150%) scale(.95); }
+    }
+
+    .controls { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 22px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 42px;
+      padding: 11px 17px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .02em;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: transform .2s var(--ease), border-color .2s ease, background .2s ease, box-shadow .2s ease, opacity .2s ease;
+    }
+    .btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      border-color: rgba(116, 244, 255, .4);
+      background: rgba(116, 244, 255, .075);
+      box-shadow: 0 12px 30px rgba(55, 125, 255, .12);
+    }
+    .btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+    .btn:disabled { opacity: .32; cursor: default; }
+    .btn svg { width: 15px; height: 15px; }
+    .btn.primary {
+      border: 0;
+      color: #06111e;
+      background: linear-gradient(108deg, #7df4ff, #94a8ff 54%, #ff9ce4);
+      box-shadow: 0 10px 30px rgba(100, 180, 255, .2);
+    }
+    .btn.primary:hover { filter: brightness(1.07); box-shadow: 0 14px 36px rgba(110, 190, 255, .3); }
+    .btn.wide { width: 100%; margin-top: 8px; }
+    .hint { min-height: 20px; margin: 14px auto 0; color: var(--muted); font-size: 11px; line-height: 1.5; text-align: center; }
+    .hint strong { color: var(--text); font-weight: 750; }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(3, 5, 13, .74);
+      backdrop-filter: blur(15px);
+      animation: overlayIn .25s ease both;
+    }
+    .overlay[hidden] { display: none; }
+    @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal {
+      position: relative;
+      width: min(440px, 100%);
+      max-height: calc(100vh - 40px);
+      overflow: auto;
+      padding: 32px 32px 28px;
+      border: 1px solid rgba(157, 189, 255, .24);
+      border-radius: 28px;
+      background: linear-gradient(155deg, rgba(29, 39, 76, .97), rgba(8, 12, 27, .98));
+      box-shadow: 0 40px 130px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .1);
+      text-align: center;
+      animation: modalIn .38s var(--ease) both;
+    }
+    @keyframes modalIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .modal::before {
+      content: "";
+      position: absolute;
+      top: -130px; left: 50%;
+      width: 320px; height: 260px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(104, 150, 255, .27), transparent 68%);
+      filter: blur(15px);
+      pointer-events: none;
+    }
+    .modal > * { position: relative; }
+    .modal-close {
+      position: absolute;
+      top: 15px; right: 15px;
+      z-index: 2;
+      width: 34px; height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .modal-close:hover { color: var(--text); background: rgba(255, 255, 255, .07); }
+    .modal-icon { display: grid; place-items: center; width: 50px; height: 50px; margin: 0 auto 13px; color: var(--cyan); }
+    .modal-icon svg { width: 46px; height: 46px; filter: drop-shadow(0 0 18px rgba(116, 244, 255, .45)); }
+    .modal .eyebrow { justify-content: center; font-size: 9px; }
+    .modal h2 {
+      margin: 10px 0 8px;
+      font-size: clamp(27px, 4.2vw, 37px);
+      line-height: 1.02;
+      letter-spacing: -.05em;
+      font-weight: 850;
+    }
+    .modal p { margin: 0 auto; max-width: 330px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .stars { display: flex; justify-content: center; gap: 10px; margin: 18px 0 12px; }
+    .star { width: 35px; height: 35px; fill: rgba(255, 255, 255, .09); transition: fill .2s ease, filter .2s ease; }
+    .star.on { fill: var(--amber); filter: drop-shadow(0 0 13px rgba(255, 209, 90, .7)); animation: starPop .45s var(--ease) both; }
+    .star.on:nth-child(2) { animation-delay: .09s; }
+    .star.on:nth-child(3) { animation-delay: .18s; }
+    @keyframes starPop { from { opacity: 0; transform: scale(.4) rotate(-20deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+    .breakdown {
+      margin: 18px 0 17px;
+      padding: 4px 14px;
+      border: 1px solid rgba(157, 189, 255, .1);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .022);
+      text-align: left;
+    }
+    .breakdown-row { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; border-bottom: 1px solid rgba(157, 189, 255, .07); font-size: 10px; color: var(--muted); }
+    .breakdown-row:last-child { border-bottom: 0; }
+    .breakdown-row strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .breakdown-row.total { color: var(--cyan); font-weight: 750; }
+    .breakdown-row.total strong { color: var(--cyan); }
+    .rules { margin: 20px 0 18px; padding: 0; list-style: none; display: grid; gap: 11px; text-align: left; }
+    .rules li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .rules b { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid rgba(116, 244, 255, .22); border-radius: 7px; color: var(--cyan); background: rgba(116, 244, 255, .055); font-size: 9px; }
+    .rules strong { color: var(--text); }
+    .vector-note { margin: 2px 0 18px; color: rgba(150, 168, 205, .55); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+    .help-modal { text-align: left; }
+    .help-modal h2, .help-modal .eyebrow { text-align: center; justify-content: center; }
+
+    footer {
+      margin-top: auto;
+      padding-top: 34px;
+      color: rgba(150, 166, 205, .38);
+      font-size: 9px;
+      letter-spacing: .15em;
+      text-align: center;
+      text-transform: uppercase;
+    }
+    .asset-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+    @media (max-width: 860px) {
+      .hero { flex-direction: column; align-items: stretch; gap: 22px; }
+      .stats { width: 100%; }
+      .stat { flex: 1; min-width: 0; }
+      .score-stat { flex: 1.25; }
+      .sub { max-width: 520px; }
+    }
+    @media (max-width: 680px) {
+      .app { padding: 16px 12px 22px; }
+      .brand-mark { width: 38px; height: 38px; }
+      .brand-name { font-size: 12px; }
+      .brand-sub { font-size: 8px; }
+      .icon-btn { width: 38px; height: 38px; border-radius: 11px; }
+      .hero { margin-top: 32px; }
+      h1 { font-size: clamp(44px, 13vw, 62px); }
+      .sub { font-size: 11px; }
+      .stat { padding: 10px 12px 11px; border-radius: 14px; }
+      .stat strong { font-size: 22px; }
+      .chain { font-size: 7px; padding: 2px 6px; }
+      .progress-card { padding: 12px 12px 11px; border-radius: 15px; }
+      .level-dot { height: 22px; border-radius: 6px; font-size: 0; }
+      .level-dot::before { content: attr(data-n); font-size: 8px; }
+      .board {
+        grid-template-columns: repeat(var(--mcols, 5), minmax(0, 1fr));
+        max-width: calc(var(--mcols, 5) * 62px);
+        gap: 15px 7px;
+      }
+      .bottle-button { max-width: 50px; }
+      .stage { padding: 22px 6px 31px; border-radius: 24px; }
+      .stage-grid { left: 3%; right: 3%; }
+      .shelf { left: 5%; right: 5%; bottom: 34px; }
+      .controls { flex-wrap: wrap; margin-top: 18px; }
+      .btn { flex: 1; min-width: 108px; }
+      .btn.primary { flex-basis: 100%; }
+      .hint { font-size: 10px; }
+      .modal { padding: 28px 20px 22px; border-radius: 23px; }
+      .modal-icon { width: 42px; height: 42px; margin-bottom: 9px; }
+      .modal-icon svg { width: 38px; height: 38px; }
+      .star { width: 30px; height: 30px; }
+      .breakdown-row { font-size: 10px; }
+    }
+    @media (max-width: 430px) {
+      .sub { display: none; }
+      .level-dots { gap: 4px; }
+      .level-dot { height: 20px; }
+    }
+    @media (max-width: 340px) {
+      .board.dense {
+        grid-template-columns: repeat(var(--dcols, 4), minmax(0, 1fr));
+        max-width: calc(var(--dcols, 4) * 62px);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="orb one"></span>
+    <span class="orb two"></span>
+    <span class="orb three"></span>
+    <span class="bokeh b1"></span>
+    <span class="bokeh b2"></span>
+    <span class="bokeh b3"></span>
+    <span class="bokeh b4"></span>
+    <span class="bokeh b5"></span>
+  </div>
+
+  <div class="app">
+    <header class="site-head">
+      <a class="brand" href="#" aria-label="Prism Pour home">
+        <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7df7ff"/>
+              <stop offset=".48" stop-color="#a99cff"/>
+              <stop offset="1" stop-color="#ff8be1"/>
+            </linearGradient>
+          </defs>
+          <path d="M24 4 41 17 24 44 7 17Z" fill="none" stroke="url(#brandGrad)" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M24 15 34 22 24 34 14 22Z" fill="url(#brandGrad)" opacity=".16"/>
+          <path d="M7 17h34M24 4v40M14 22l10 12 10-12" fill="none" stroke="url(#brandGrad)" stroke-width="1" opacity=".55"/>
+          <circle cx="24" cy="22" r="2.2" fill="#c7fbff"/>
+        </svg>
+        <div>
+          <div class="brand-name">PRISM POUR</div>
+          <div class="brand-sub">ADDITIVE COLOR LAB</div>
+        </div>
+      </a>
+      <div class="head-actions">
+        <button class="icon-btn" id="helpButton" type="button" aria-label="How to play" title="How to play">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"/>
+            <path d="M9.7 9.3a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.1.9-1.1 1.8"/>
+            <circle cx="12" cy="16.6" r=".7" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <button class="icon-btn sound-btn" id="soundButton" type="button" aria-label="Toggle sound" title="Toggle sound">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 9.2v5.6h3.3l4.6 3.8V5.4L8.3 9.2H5Z" fill="currentColor" stroke="none"/>
+            <path class="wave" d="M16 9.2a4 4 0 0 1 0 5.6"/>
+            <path class="wave" d="M18.3 6.8a7.4 7.4 0 0 1 0 10.4"/>
+            <path class="mute" d="m16 9.6 4.6 4.8M20.6 9.6 16 14.4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="pulse-dot"></span>
+            <span>Spectrum lab</span>
+            <span class="sep">/</span>
+            <span>Level <span id="levelEyebrow">01</span></span>
+            <span class="sep">·</span>
+            <span id="levelName">FIRST LIGHT</span>
+          </div>
+          <h1>Color <span class="grad">Sort</span></h1>
+          <p class="sub">Sort luminous liquid into its matching bottles. Pour with intent, chain your moves, and let the spectrum glow.</p>
+        </div>
+        <div class="stats" aria-label="Game statistics">
+          <div class="stat score-stat">
+            <div class="stat-top"><span class="stat-label">SCORE</span><span class="chain" id="chainBadge">×1</span></div>
+            <strong id="score">0</strong>
+          </div>
+          <div class="stat">
+            <div class="stat-top"><span class="stat-label">MOVES</span></div>
+            <strong id="moves">0</strong>
+          </div>
+          <div class="stat">
+            <div class="stat-top"><span class="stat-label">BEST</span></div>
+            <strong id="best">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="progress-card" aria-label="Level progress">
+        <div class="progress-head">
+          <span class="progress-label">LEVEL PROGRESS</span>
+          <span class="progress-meta" id="levelLabel">3 colors · 2 free · par 11</span>
+        </div>
+        <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="level-dots" id="levelDots" role="group" aria-label="Choose a level"></div>
+      </section>
+
+      <section class="stage" id="stage" aria-label="Color sorting board">
+        <div class="stage-glow" aria-hidden="true"></div>
+        <div class="stage-grid" aria-hidden="true"></div>
+        <div class="board" id="board" aria-label="Color sorting bottles"></div>
+        <svg class="stream-layer" id="streamLayer" aria-hidden="true"></svg>
+        <div class="shelf" aria-hidden="true"></div>
+      </section>
+
+      <div class="controls">
+        <button class="btn" id="undoButton" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4.6 12h8.2a5.2 5.2 0 0 1 0 10.4"/></svg>
+          Undo
+        </button>
+        <button class="btn" id="restartButton" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.1 6.4"/><path d="M20 5v6h-6"/></svg>
+          Restart
+        </button>
+        <button class="btn primary" id="nextButton" type="button" hidden>Next level
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="hint" id="hint" aria-live="polite">Pick a bottle, then pour into a matching color or an empty bottle.</div>
+    </main>
+
+    <footer>Pure inline SVG · additive light · no image files</footer>
+  </div>
+
+  <div class="overlay" id="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalText">
+      <div class="modal-icon" id="modalIcon" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <path d="M24 5 42 19 24 43 6 19Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M24 16 34 24 24 35 14 24Z" fill="currentColor" opacity=".18"/>
+          <circle cx="24" cy="24" r="2.3" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="eyebrow" id="modalEyebrow">LEVEL CLEAR</div>
+      <h2 id="modalTitle">Beautifully sorted.</h2>
+      <div class="stars" id="starRow" aria-label="Star rating">
+        <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6 6.6.9-4.8 4.7 1.2 6.6L12 17.5l-5.9 3.1 1.2-6.6L2.5 9.3l6.6-.9z"/></svg>
+        <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6 6.6.9-4.8 4.7 1.2 6.6L12 17.5l-5.9 3.1 1.2-6.6L2.5 9.3l6.6-.9z"/></svg>
+        <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6 6.6.9-4.8 4.7 1.2 6.6L12 17.5l-5.9 3.1 1.2-6.6L2.5 9.3l6.6-.9z"/></svg>
+      </div>
+      <p id="modalText">Every color is in its place.</p>
+      <div class="breakdown" id="breakdown"></div>
+      <button class="btn primary wide" id="modalButton" type="button">Next level</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="helpOverlay" hidden>
+    <div class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button>
+      <div class="eyebrow">HOW TO PLAY</div>
+      <h2 id="helpTitle">Pour. Match. Glow.</h2>
+      <ol class="rules">
+        <li><b>1</b><span>Tap a bottle to pick it up, then tap another bottle to pour its <strong>top color</strong>.</span></li>
+        <li><b>2</b><span>Pour only into an <strong>empty bottle</strong> or onto the <strong>same color</strong>. Seven matching layers seal a bottle.</span></li>
+        <li><b>3</b><span>Chain successful pours to build a score multiplier. A failed pour resets the chain.</span></li>
+        <li><b>4</b><span>Clear all ten levels. Stars reward clean solves — fewer moves, brighter stars.</span></li>
+      </ol>
+      <p class="vector-note">100% inline SVG · zero image files · zero canvas</p>
+      <button class="btn primary wide" id="helpDone" type="button">Let’s pour</button>
+    </div>
+  </div>
+
+  <svg class="asset-defs" id="assetDefs" aria-hidden="true" focusable="false"></svg>
+<script>
+    (() => {
+      "use strict";
+
+      const CAP = 7;
+      const SAVE_KEY = "prism-pour-v3";
+      const SAVE_NAME = "prism-pour-v3:";
+      const LIQUID_BOTTOM = 461;
+      const LIQUID_TOP = 144;
+      const LAYER_H = (LIQUID_BOTTOM - LIQUID_TOP) / CAP;
+      const BODY_PATH = "M39 18H81V74C81 86 93 94 99 107C105 119 107 129 107 141V450C107 466 98 478 82 478H38C22 478 13 466 13 450V141C13 129 15 119 21 107C27 94 39 86 39 74Z";
+      const BOTTLE_CLIP = "M42 78H78V80C78 91 90 99 96 111C101 122 101 131 101 143V444C101 457 94 467 82 467H38C26 467 19 457 19 444V143C19 131 19 122 24 111C30 99 42 91 42 80Z";
+      const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const reduceMotion = () => reducedQuery.matches;
+      const $ = (id) => document.getElementById(id);
+
+      const LEVELS = [
+        { name: "First Light", colors: 3, par: 11, tubes: [[1,2,0,0,1,0,2],[1,1,0,0,0,0,2],[1,2,2,2,2,1,1],[],[]] },
+        { name: "Split Spectrum", colors: 4, par: 20, tubes: [[3,3,1,1,3,3,0],[1,2,0,3,2,2,0],[3,1,3,1,2,2,0],[0,0,2,1,0,2,1],[],[]] },
+        { name: "Tight Orbit", colors: 4, par: 24, tubes: [[0,2,1,3,0,3,1],[0,0,2,0,2,2,1],[1,1,2,3,0,3,1],[0,2,3,1,3,2,3],[]] },
+        { name: "Prism Rain", colors: 5, par: 26, tubes: [[3,3,4,0,0,3,1],[0,2,4,2,1,1,2],[4,3,4,2,1,4,1],[0,2,4,3,3,2,1],[0,0,0,3,4,2,1],[],[]] },
+        { name: "Liquid Aurora", colors: 5, par: 29, tubes: [[3,0,4,0,0,2,1],[3,0,4,3,1,4,1],[2,2,3,3,2,4,1],[2,3,0,2,1,4,0],[1,4,2,1,4,0,3],[],[]] },
+        { name: "Neon Current", colors: 6, par: 35, tubes: [[1,2,4,5,2,0,2],[2,3,2,5,1,1,1],[5,1,5,4,2,0,4],[0,0,3,5,4,3,4],[1,5,3,4,2,3,0],[3,1,3,4,0,5,0],[],[]] },
+        { name: "Chromatic Drift", colors: 7, par: 38, tubes: [[5,1,3,5,2,4,0],[4,2,5,3,3,3,4],[5,3,1,3,2,4,5],[0,0,4,6,6,1,6],[0,4,1,0,6,6,4],[5,3,1,2,0,5,0],[1,1,6,2,2,6,2],[],[]] },
+        { name: "Solar Bloom", colors: 8, par: 45, tubes: [[7,6,5,7,2,0,3],[5,2,6,0,0,7,4],[1,1,2,6,1,6,3],[0,2,4,1,6,5,5],[5,7,7,4,2,3,3],[6,6,4,2,1,3,4],[0,1,3,5,3,0,4],[0,5,7,2,1,4,7],[],[]] },
+        { name: "Deep Prism", colors: 9, par: 55, tubes: [[0,6,1,2,8,4,3],[3,4,6,2,8,6,6],[7,6,5,3,0,2,0],[8,6,7,8,5,7,4],[8,0,2,4,3,5,7],[1,5,2,5,4,5,1],[4,0,3,0,8,2,3],[3,1,5,7,2,7,8],[7,6,4,0,1,1,1],[],[]] },
+        { name: "White Hot", colors: 10, par: 60, tubes: [[3,1,5,5,8,7,0],[2,7,5,3,0,2,4],[0,7,0,1,2,4,3],[0,8,4,8,1,3,6],[1,7,5,1,6,6,5],[3,4,9,8,3,6,6],[4,8,8,7,9,0,2],[5,9,6,2,7,3,4],[6,8,9,2,9,7,1],[4,5,0,9,9,1,2],[],[]] }
+      ];
+
+      const PALETTE = [
+        { name: "Coral", deep: "#4a0620", dark: "#b30d45", base: "#ff2f63", light: "#ff9fbd", surface: "#ffe3ee", glow: "#ff2f6d" },
+        { name: "Amber", deep: "#4a2703", dark: "#c26500", base: "#ffa61f", light: "#ffdb85", surface: "#fff3cc", glow: "#ffb01f" },
+        { name: "Lime", deep: "#233d04", dark: "#6fa600", base: "#b6ff2e", light: "#e4ff96", surface: "#f6ffd9", glow: "#b4ff24" },
+        { name: "Emerald", deep: "#00382a", dark: "#00a877", base: "#1cffb2", light: "#96ffdc", surface: "#ddfff5", glow: "#13ffb8" },
+        { name: "Aqua", deep: "#003a47", dark: "#00a6c4", base: "#1fe7ff", light: "#a3f8ff", surface: "#e0feff", glow: "#12efff" },
+        { name: "Azure", deep: "#081d58", dark: "#1656d6", base: "#3d85ff", light: "#a9ccff", surface: "#e3eeff", glow: "#3d8bff" },
+        { name: "Indigo", deep: "#1a0a63", dark: "#4b2be0", base: "#7f63ff", light: "#c6baff", surface: "#f0ecff", glow: "#8a6bff" },
+        { name: "Magenta", deep: "#4a063d", dark: "#c40fa5", base: "#ff3ce0", light: "#ffb0f4", surface: "#ffe0fb", glow: "#ff36e8" },
+        { name: "Rose", deep: "#4a0728", dark: "#c40f5e", base: "#ff4f9b", light: "#ffb0d0", surface: "#ffe4ef", glow: "#ff4f9e" },
+        { name: "Ice", deep: "#0d3b4d", dark: "#2b93b5", base: "#9fe9ff", light: "#e6fdff", surface: "#ffffff", glow: "#bff7ff" }
+      ];
+
+      const state = {
+        levelIndex: 0,
+        unlocked: 0,
+        tubes: [],
+        initial: [],
+        hueMap: [],
+        selected: null,
+        moves: 0,
+        score: 0,
+        highScore: 0,
+        chain: 1,
+        history: [],
+        stars: Array(10).fill(0),
+        bestMoves: Array(10).fill(null),
+        sound: true,
+        locked: false,
+        won: false,
+        levelComplete: false,
+        levelStartScore: 0,
+        levelPours: 0,
+        levelBottleBonus: 0,
+        animToken: 0,
+        pour: null,
+        timers: []
+      };
+
+      const board = $("board");
+      const stage = $("stage");
+      const streamLayer = $("streamLayer");
+      const scoreEl = $("score");
+      const movesEl = $("moves");
+      const bestEl = $("best");
+      const chainEl = $("chainBadge");
+      const hintEl = $("hint");
+
+      const f = (n) => n.toFixed(2);
+      const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+      const fmt = new Intl.NumberFormat("en-US");
+
+      function buildDefs() {
+        const paletteDefs = PALETTE.map((p, i) => `
+          <linearGradient id="liq${i}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="${p.deep}"/>
+            <stop offset=".07" stop-color="${p.dark}"/>
+            <stop offset=".26" stop-color="${p.base}"/>
+            <stop offset=".45" stop-color="${p.light}"/>
+            <stop offset=".6" stop-color="${p.base}"/>
+            <stop offset=".85" stop-color="${p.base}"/>
+            <stop offset=".94" stop-color="${p.dark}"/>
+            <stop offset="1" stop-color="${p.deep}"/>
+          </linearGradient>
+          <radialGradient id="surface${i}" cx=".43" cy=".3" r=".82">
+            <stop offset="0" stop-color="${p.surface}"/>
+            <stop offset=".5" stop-color="${p.light}"/>
+            <stop offset=".82" stop-color="${p.base}"/>
+            <stop offset="1" stop-color="${p.dark}"/>
+          </radialGradient>`).join("");
+
+        $("assetDefs").innerHTML = `<defs>
+          <linearGradient id="glassFill" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#d6efff" stop-opacity=".17"/>
+            <stop offset=".16" stop-color="#c1e6ff" stop-opacity=".045"/>
+            <stop offset=".5" stop-color="#a8d7ff" stop-opacity=".018"/>
+            <stop offset=".82" stop-color="#c1e6ff" stop-opacity=".055"/>
+            <stop offset="1" stop-color="#d6efff" stop-opacity=".18"/>
+          </linearGradient>
+          <linearGradient id="glassEdge" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#b7ddff" stop-opacity=".78"/>
+            <stop offset=".23" stop-color="#eaf9ff" stop-opacity=".24"/>
+            <stop offset=".5" stop-color="#ffffff" stop-opacity=".5"/>
+            <stop offset=".77" stop-color="#eaf9ff" stop-opacity=".24"/>
+            <stop offset="1" stop-color="#b7ddff" stop-opacity=".78"/>
+          </linearGradient>
+          <linearGradient id="glassShade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#02040b" stop-opacity=".58"/>
+            <stop offset=".1" stop-color="#02040b" stop-opacity=".17"/>
+            <stop offset=".44" stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset=".8" stop-color="#02040b" stop-opacity=".12"/>
+            <stop offset="1" stop-color="#02040b" stop-opacity=".54"/>
+          </linearGradient>
+          <linearGradient id="streakH" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset=".48" stop-color="#ffffff" stop-opacity=".76"/>
+            <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="liquidDepth" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff" stop-opacity=".17"/>
+            <stop offset=".16" stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset=".52" stop-color="#000000" stop-opacity="0"/>
+            <stop offset="1" stop-color="#000000" stop-opacity=".26"/>
+          </linearGradient>
+          <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#a9d5ff" stop-opacity=".2"/>
+            <stop offset=".24" stop-color="#eafaff" stop-opacity=".48"/>
+            <stop offset=".5" stop-color="#ffffff" stop-opacity=".22"/>
+            <stop offset=".76" stop-color="#eafaff" stop-opacity=".42"/>
+            <stop offset="1" stop-color="#a9d5ff" stop-opacity=".2"/>
+          </linearGradient>
+          <filter id="blurGlow" x="-70%" y="-70%" width="240%" height="240%">
+            <feGaussianBlur stdDeviation="12"/>
+          </filter>
+          <filter id="blurSoft" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4"/>
+          </filter>
+          <filter id="blurShadow" x="-70%" y="-70%" width="240%" height="240%">
+            <feGaussianBlur stdDeviation="7"/>
+          </filter>
+          <clipPath id="bottleClip"><path d="${BOTTLE_CLIP}"/></clipPath>
+          ${paletteDefs}
+        </defs>`;
+      }
+
+      function bottleMarkup(tube, index, newFrom = -1) {
+        const topC = tube.length ? tube[tube.length - 1] : null;
+        const bottomC = tube.length ? tube[0] : null;
+        const topHue = topC === null ? null : state.hueMap[topC];
+        const bottomHue = bottomC === null ? null : state.hueMap[bottomC];
+        const topP = topHue === null ? null : PALETTE[topHue];
+        const glow = topP ? topP.glow : "#6ea8ff";
+        const caustic = bottomHue === null ? "#6ea8ff" : PALETTE[bottomHue].glow;
+        let layers = "";
+
+        tube.forEach((c, k) => {
+          const hue = state.hueMap[c];
+          const p = PALETTE[hue];
+          const yTop = LIQUID_BOTTOM - (k + 1) * LAYER_H;
+          const yBase = yTop + LAYER_H;
+          const isTop = k === tube.length - 1;
+          const poured = newFrom >= 0 && k >= newFrom;
+          const fall = Math.max(26, Math.round(yTop - 82));
+          const order = poured ? k - newFrom : 0;
+          const cls = `liquid-layer${poured ? " is-poured" : ""}`;
+          const style = poured ? ` style="--fall:${fall};--drop-order:${order}"` : "";
+          layers += `<g class="${cls}"${style}>
+            <rect x="-4" y="${f(yTop)}" width="128" height="${f(LAYER_H + 1)}" fill="url(#liq${hue})"/>`;
+          if (k > 0) {
+            layers += `<path d="M11 ${f(yBase)} Q60 ${f(yBase - 4.6)} 109 ${f(yBase)}" fill="none" stroke="${p.surface}" stroke-width="1.15" opacity=".42"/>
+              <path d="M11 ${f(yBase + 1.4)} Q60 ${f(yBase - 2.4)} 109 ${f(yBase + 1.4)}" fill="none" stroke="${p.deep}" stroke-width="1.4" opacity=".26"/>`;
+          }
+          if (isTop) {
+            layers += `<ellipse cx="60" cy="${f(yTop)}" rx="50" ry="6" fill="url(#surface${hue})"/>
+              <ellipse cx="60" cy="${f(yTop - .9)}" rx="43" ry="4.1" fill="${p.light}" opacity=".32"/>
+              <path d="M12 ${f(yTop + .7)} Q60 ${f(yTop - 5.5)} 108 ${f(yTop + .7)}" fill="none" stroke="${p.surface}" stroke-width="1.2" opacity=".66"/>
+              <ellipse cx="45" cy="${f(yTop - 1.2)}" rx="12" ry="1.8" fill="#ffffff" opacity=".4"/>`;
+            if (poured) {
+              layers += `<ellipse class="surface-ripple" cx="60" cy="${f(yTop)}" rx="42" ry="5" fill="none" stroke="${p.surface}" stroke-width="1.3"/>`;
+            }
+          }
+          layers += `</g>`;
+        });
+
+        let bubbles = "";
+        const liquidHeight = tube.length * LAYER_H;
+        const surfaceY = LIQUID_BOTTOM - liquidHeight;
+        if (tube.length) {
+          let dots = "";
+          for (let b = 0; b < 3; b++) {
+            const y = surfaceY + 13 + ((index * 19 + b * 41) % Math.max(18, liquidHeight - 26));
+            const x = 33 + ((index * 17 + b * 23) % 54);
+            dots += `<circle cx="${x}" cy="${f(y)}" r="${b === 0 ? "1.5" : "1.1"}" fill="#ffffff" opacity="${b === 0 ? ".3" : ".17"}"/>`;
+          }
+          bubbles = `<g class="bubbles liquid-fade-in">${dots}</g>`;
+        }
+
+        const depth = tube.length
+          ? `<rect class="liquid-fade-in" x="14" y="${f(surfaceY)}" width="92" height="${f(liquidHeight + 1)}" fill="url(#liquidDepth)"/>`
+          : "";
+        const topGlow = topP ? `<ellipse class="liquid-glow-in" cx="60" cy="${f(surfaceY)}" rx="44" ry="11" fill="${topP.glow}" opacity=".5" filter="url(#blurSoft)" style="mix-blend-mode:screen"/>` : "";
+
+        return `<svg class="bottle-svg" viewBox="0 0 120 500" aria-hidden="true" focusable="false">
+          <ellipse cx="60" cy="487" rx="41" ry="7" fill="#000000" opacity=".52" filter="url(#blurShadow)"/>
+          <ellipse cx="60" cy="473" rx="32" ry="4.6" fill="${caustic}" opacity=".4" filter="url(#blurSoft)" style="mix-blend-mode:screen"/>
+          <ellipse cx="60" cy="302" rx="52" ry="152" fill="${glow}" opacity=".16" filter="url(#blurGlow)" style="mix-blend-mode:screen"/>
+          <g clip-path="url(#bottleClip)">
+            ${layers}
+            ${depth}
+            ${bubbles}
+            ${topGlow}
+            <rect x="16" y="132" width="88" height="336" fill="url(#glassShade)" opacity=".5"/>
+            <rect x="24" y="152" width="7" height="296" fill="url(#streakH)" opacity=".38"/>
+            <rect x="91" y="166" width="8" height="282" fill="url(#streakH)" opacity=".18"/>
+            <ellipse cx="60" cy="463" rx="38" ry="3.5" fill="#000000" opacity=".12"/>
+          </g>
+          <path d="${BODY_PATH}" fill="url(#glassFill)"/>
+          <path d="${BODY_PATH}" fill="none" stroke="url(#glassEdge)" stroke-width="1.5"/>
+          <path d="M40 23V74C40 85 28 93 22 106C17 117 16 128 16 141" fill="none" stroke="#ffffff" stroke-width="1.35" opacity=".18" stroke-linecap="round"/>
+          <path d="M80 23V74C80 85 92 93 98 106C103 117 104 128 104 141" fill="none" stroke="#ffffff" stroke-width="1" opacity=".11" stroke-linecap="round"/>
+          <rect x="27" y="152" width="7" height="294" rx="3.5" fill="url(#streakH)" opacity=".45"/>
+          <rect x="89" y="166" width="10" height="280" rx="5" fill="url(#streakH)" opacity=".18"/>
+          <path d="M25 416Q60 423 95 416" fill="none" stroke="#ffffff" stroke-width="1" opacity=".12"/>
+          <path d="M28 466Q60 473 92 466" fill="none" stroke="#dff4ff" stroke-width="1.1" opacity=".22"/>
+          <path d="M42 24V71" stroke="#ffffff" stroke-width="1" opacity=".13"/>
+          <path d="M78 24V71" stroke="#ffffff" stroke-width="1" opacity=".09"/>
+          <rect x="56" y="24" width="6" height="46" rx="3" fill="url(#streakH)" opacity=".22"/>
+          <ellipse cx="60" cy="17" rx="22" ry="7" fill="url(#rimGrad)" stroke="#e9f9ff" stroke-opacity=".55" stroke-width="1"/>
+          <ellipse cx="60" cy="18" rx="17.5" ry="4.9" fill="#04070f" opacity=".9"/>
+          <path d="M40 14Q60 6 80 14" fill="none" stroke="#ffffff" stroke-width="1.5" opacity=".65" stroke-linecap="round"/>
+          <path d="M44 22Q60 26 76 22" fill="none" stroke="#bfe9ff" stroke-width=".9" opacity=".32"/>
+        </svg>`;
+      }
+
+      function renderBoard(animateTarget = -1, newFrom = -1) {
+        const n = state.tubes.length;
+        const cols = n <= 6 ? n : Math.ceil(n / 2);
+        const mcols = n <= 6 ? n : Math.min(6, Math.ceil(n / 2));
+        board.style.setProperty("--cols", cols);
+        board.style.setProperty("--mcols", mcols);
+        board.replaceChildren();
+        board.style.setProperty("--dcols", n === 10 ? 5 : 4);
+        board.classList.toggle("dense", n >= 10);
+
+        state.tubes.forEach((tube, i) => {
+          const topC = tube.length ? tube[tube.length - 1] : null;
+          const topHue = topC === null ? null : state.hueMap[topC];
+          const topP = topHue === null ? null : PALETTE[topHue];
+          const completed = tube.length === CAP && tube.every((c) => c === tube[0]);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "bottle-button";
+          btn.dataset.index = String(i);
+          btn.style.setProperty("--halo", topP ? topP.glow : "#6ea8ff");
+          btn.setAttribute("aria-pressed", String(state.selected === i));
+          const topName = topP ? topP.name : null;
+          const levelText = tube.length === 0
+            ? "empty"
+            : `${tube.length} of ${CAP} layers, top ${topName}${completed ? ", complete" : ""}`;
+          btn.setAttribute("aria-label", `Bottle ${i + 1}, ${levelText}`);
+          if (state.selected === i) btn.classList.add("selected");
+          if (completed) btn.classList.add("complete");
+          if (state.pour && state.pour.index === i) {
+            btn.classList.add("pouring");
+            btn.style.setProperty("--tilt", state.pour.tilt);
+            btn.style.setProperty("--shift", state.pour.shift);
+          }
+          if (i === animateTarget) {
+            btn.classList.add("just-poured");
+            btn.innerHTML = bottleMarkup(tube, i, newFrom);
+          } else {
+            btn.innerHTML = bottleMarkup(tube, i);
+          }
+          btn.addEventListener("click", () => choose(i));
+          board.appendChild(btn);
+        });
+        updateHud();
+      }
+
+      function updateHud() {
+        const level = LEVELS[state.levelIndex];
+        scoreEl.textContent = fmt.format(state.score);
+        movesEl.textContent = String(state.moves);
+        bestEl.textContent = fmt.format(state.highScore);
+        chainEl.textContent = `×${state.chain}`;
+        chainEl.classList.toggle("hot", state.chain > 1);
+        $("levelEyebrow").textContent = String(state.levelIndex + 1).padStart(2, "0");
+        $("levelName").textContent = level.name.toUpperCase();
+        $("levelLabel").textContent = `${level.colors} colors · ${state.tubes.length - level.colors} free · par ${level.par}`;
+        $("progressBar").style.width = `${((state.levelIndex + 1) / 10) * 100}%`;
+        $("undoButton").disabled = state.locked || state.history.length === 0;
+        $("restartButton").disabled = state.locked;
+        $("nextButton").hidden = !state.won;
+        updateDots();
+      }
+
+      function updateDots() {
+        const dots = [];
+        for (let i = 0; i < 10; i++) {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "level-dot";
+          dot.dataset.n = String(i + 1).padStart(2, "0");
+          dot.textContent = String(i + 1).padStart(2, "0");
+          dot.disabled = i > state.unlocked;
+          dot.setAttribute("aria-label", `Level ${i + 1}${state.stars[i] ? ", completed" : ""}`);
+          if (i === state.levelIndex) dot.classList.add("active");
+          if (state.stars[i] > 0) dot.classList.add("done");
+          dot.addEventListener("click", () => {
+            if (i > state.unlocked || state.locked || i === state.levelIndex) return;
+            loadLevel(i);
+          });
+          dots.push(dot);
+        }
+        $("levelDots").replaceChildren(...dots);
+      }
+      let activeStream = null;
+
+      function loadSave() {
+        try {
+          const saves = [];
+          try {
+            const raw = localStorage.getItem(SAVE_KEY);
+            if (raw) saves.push(JSON.parse(raw));
+          } catch (_) {}
+          try {
+            if (typeof window.name === "string" && window.name.startsWith(SAVE_NAME)) {
+              saves.push(JSON.parse(window.name.slice(SAVE_NAME.length)));
+            }
+          } catch (_) {}
+          if (!saves.length) return;
+          const valid = saves.filter((s) => s && typeof s === "object" && Number(s.cap) === CAP);
+          if (!valid.length) return;
+          valid.sort((a, b) => (Number(b && b.savedAt) || 0) - (Number(a && a.savedAt) || 0));
+          const s = valid[0];
+          if (!s || typeof s !== "object") return;
+          state.levelIndex = clamp(Number(s.levelIndex) || 0, 0, 9);
+          state.levelComplete = Boolean(s.levelComplete);
+          state.unlocked = clamp(Number(s.unlocked) || 0, 0, 9);
+          state.score = Math.max(0, Number(s.score) || 0);
+          state.highScore = Math.max(state.score, Number(s.highScore) || 0);
+          state.sound = s.sound !== false;
+          if (Array.isArray(s.stars)) state.stars = Array.from({ length: 10 }, (_, i) => clamp(Number(s.stars[i]) || 0, 0, 3));
+          if (Array.isArray(s.bestMoves)) state.bestMoves = Array.from({ length: 10 }, (_, i) => (s.bestMoves[i] == null ? null : Number(s.bestMoves[i])));
+          state.unlocked = Math.max(state.unlocked, state.levelIndex);
+          if (state.levelComplete) {
+            if (state.levelIndex < 9) {
+              state.levelIndex += 1;
+            } else {
+              state.levelIndex = 0;
+              state.score = 0;
+            }
+            state.levelComplete = false;
+          }
+        } catch (_) {}
+      }
+
+      function save() {
+        state.highScore = Math.max(state.highScore, state.score);
+        const raw = JSON.stringify({
+          levelIndex: state.levelIndex,
+          levelComplete: state.levelComplete,
+          unlocked: state.unlocked,
+          score: state.score,
+          highScore: state.highScore,
+          stars: state.stars,
+          bestMoves: state.bestMoves,
+          sound: state.sound,
+          cap: CAP,
+          savedAt: Date.now()
+        });
+        try { localStorage.setItem(SAVE_KEY, raw); } catch (_) {}
+        // Some browsers isolate localStorage for local files; window.name survives reloads in the same tab.
+        try { window.name = SAVE_NAME + raw; } catch (_) {}
+      }
+
+      function clearTimers() {
+        state.timers.forEach((t) => clearTimeout(t));
+        state.timers = [];
+      }
+
+      function later(fn, ms) {
+        const timer = setTimeout(() => {
+          state.timers = state.timers.filter((t) => t !== timer);
+          fn();
+        }, ms);
+        state.timers.push(timer);
+        return timer;
+      }
+
+      function setHint(text) {
+        hintEl.textContent = text;
+      }
+
+      function updateSelection() {
+        [...board.children].forEach((btn, i) => {
+          const on = state.selected === i;
+          btn.classList.toggle("selected", on);
+          btn.setAttribute("aria-pressed", String(on));
+        });
+      }
+
+      function shakeBottle(index) {
+        const btn = board.children[index];
+        if (!btn) return;
+        btn.classList.remove("shake");
+        void btn.offsetWidth;
+        btn.classList.add("shake");
+        later(() => btn.classList.remove("shake"), 460);
+      }
+
+      function loadLevel(index) {
+        state.animToken++;
+        clearTimers();
+        state.locked = false;
+        state.won = false;
+        state.levelComplete = false;
+        activeStream = null;
+        streamLayer.replaceChildren();
+        state.levelIndex = clamp(index, 0, 9);
+        const level = LEVELS[state.levelIndex];
+        state.unlocked = Math.max(state.unlocked, state.levelIndex);
+        state.tubes = level.tubes.map((t) => t.slice());
+        state.initial = level.tubes.map((t) => t.slice());
+        state.hueMap = Array.from({ length: level.colors }, (_, c) => (c * 3 + state.levelIndex * 2) % PALETTE.length);
+        state.selected = null;
+        state.pour = null;
+        state.moves = 0;
+        state.chain = 1;
+        state.history = [];
+        state.levelStartScore = state.score;
+        state.levelPours = 0;
+        state.levelBottleBonus = 0;
+        $("overlay").hidden = true;
+        $("nextButton").hidden = true;
+        setHint("Pick a bottle, then pour into a matching color or an empty bottle.");
+        renderBoard();
+        updateHud();
+        document.title = `Prism Pour — Level ${state.levelIndex + 1}: ${level.name}`;
+        save();
+      }
+
+      function choose(index) {
+        if (state.locked) return;
+        const tube = state.tubes[index];
+        if (!tube) return;
+
+        if (state.selected === null) {
+          if (!tube.length) {
+            shakeBottle(index);
+            setHint("That bottle is empty. Pick one with liquid.");
+            playClick();
+            return;
+          }
+          state.selected = index;
+          updateSelection();
+          setHint(`Bottle selected — now choose a matching color or an empty bottle.`);
+          playClick();
+          return;
+        }
+
+        if (state.selected === index) {
+          state.selected = null;
+          updateSelection();
+          setHint("Selection cleared.");
+          playClick();
+          return;
+        }
+
+        const sourceIndex = state.selected;
+        const source = state.tubes[sourceIndex];
+        const target = state.tubes[index];
+        if (!source.length) {
+          state.selected = null;
+          updateSelection();
+          setHint("That source bottle is empty. Pick another bottle.");
+          return;
+        }
+
+        const sourceColor = source[source.length - 1];
+        const canPour = target.length < CAP && (target.length === 0 || target[target.length - 1] === sourceColor);
+
+        if (!canPour) {
+          state.chain = 1;
+          updateHud();
+          playError();
+          shakeBottle(index);
+          if (target.length) {
+            state.selected = index;
+            updateSelection();
+            setHint(target.length >= CAP ? "That bottle is full — switched selection. Pick another target." : "That color can't go there — switched selection. Pick another target.");
+          } else {
+            state.selected = null;
+            updateSelection();
+            setHint("That pour isn't allowed. Pick another target.");
+          }
+          return;
+        }
+
+        let amount = 1;
+        while (amount < source.length && source[source.length - 1 - amount] === sourceColor) amount++;
+        amount = Math.min(amount, CAP - target.length);
+
+        const completes = target.length + amount === CAP && target.every((c) => c === sourceColor);
+        const usedChain = state.chain;
+        const points = 10 * amount * usedChain;
+        const bonus = completes ? 100 : 0;
+
+        state.selected = null;
+        state.locked = true;
+        const token = ++state.animToken;
+        updateHud();
+
+        if (reduceMotion()) {
+          later(() => commitMove(sourceIndex, index, amount, sourceColor, points, bonus, token), 20);
+        } else {
+          const targetBtn = board.children[index];
+          const sourceBtn = board.children[sourceIndex];
+          if (sourceBtn) sourceBtn.classList.add("pouring");
+          if (targetBtn) targetBtn.classList.add("pour-target");
+          drawStream(sourceIndex, index, sourceColor);
+          later(() => commitMove(sourceIndex, index, amount, sourceColor, points, bonus, token), 340);
+        }
+      }
+
+      function drawStream(sourceIndex, targetIndex, color) {
+        streamLayer.replaceChildren();
+        activeStream = null;
+        const sourceBtn = board.children[sourceIndex];
+        const targetBtn = board.children[targetIndex];
+        if (!sourceBtn || !targetBtn) return;
+
+        const sr = sourceBtn.getBoundingClientRect();
+        const tr = targetBtn.getBoundingClientRect();
+        const st = stage.getBoundingClientRect();
+        const direction = tr.left + tr.width / 2 >= sr.left + sr.width / 2 ? 1 : -1;
+        const distance = Math.abs(tr.left - sr.left);
+        const tilt = `${direction * (18 + Math.min(10, distance / 38))}deg`;
+        const shift = `${direction * Math.min(30, distance * 0.16)}px`;
+        sourceBtn.style.setProperty("--tilt", tilt);
+        sourceBtn.style.setProperty("--shift", shift);
+        state.pour = { index: sourceIndex, target: targetIndex, tilt, shift };
+
+        const sx = sr.left + sr.width / 2 - st.left + direction * Math.max(4, sr.width * 0.12);
+        const sy = sr.top + sr.height * 0.035 - st.top;
+        const tx = tr.left + tr.width / 2 - st.left;
+        const ty = tr.top + tr.height * 0.035 - st.top;
+        const p = PALETTE[state.hueMap[color]];
+        const path = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${((sx + tx) / 2).toFixed(1)} ${(Math.min(sy, ty) - 48).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+        const ns = "http://www.w3.org/2000/svg";
+        const group = document.createElementNS(ns, "g");
+        group.setAttribute("class", "stream-group");
+        group.innerHTML = `<path d="${path}" fill="none" stroke="${p.glow}" stroke-width="13" opacity=".3" filter="url(#blurSoft)"/>
+          <path d="${path}" fill="none" stroke="${p.base}" stroke-width="4.6" opacity=".95"/>
+          <path d="${path}" fill="none" stroke="#ffffff" stroke-width="1.2" opacity=".52"/>`;
+
+        for (let s = 0; s < 4; s++) {
+          const dot = document.createElementNS(ns, "circle");
+          dot.setAttribute("cx", String(tx + (s - 1.5) * 3));
+          dot.setAttribute("cy", String(ty + 1));
+          dot.setAttribute("r", s === 1 ? "2" : "1.3");
+          dot.setAttribute("fill", p.light);
+          dot.setAttribute("opacity", "0");
+          dot.setAttribute("class", "splash-dot");
+          dot.style.setProperty("--sx", `${(s - 1.5) * 7}px`);
+          dot.style.setProperty("--sy", `${8 + s * 2}px`);
+          dot.style.animationDelay = `${190 + s * 24}ms`;
+          group.appendChild(dot);
+        }
+
+        streamLayer.appendChild(group);
+        group.querySelectorAll("path").forEach((el, idx) => {
+          let length = 0;
+          try { length = el.getTotalLength(); } catch (_) {}
+          if (!length) return;
+          el.style.strokeDasharray = String(length);
+          el.style.strokeDashoffset = String(length);
+          requestAnimationFrame(() => {
+            el.style.transition = `stroke-dashoffset ${0.26 + idx * 0.02}s cubic-bezier(.22,.8,.2,1)`;
+            el.style.strokeDashoffset = "0";
+          });
+        });
+        activeStream = group;
+      }
+
+      function commitMove(sourceIndex, targetIndex, amount, color, points, bonus, token) {
+        if (token !== state.animToken) return;
+        const source = state.tubes[sourceIndex];
+        const target = state.tubes[targetIndex];
+        if (!source || !target || source.length < amount || target.length + amount > CAP) return;
+
+        state.history.push({
+          tubes: state.tubes.map((t) => t.slice()),
+          score: state.score,
+          moves: state.moves,
+          chain: state.chain,
+          levelPours: state.levelPours,
+          levelBottleBonus: state.levelBottleBonus
+        });
+
+        const moved = source.splice(source.length - amount, amount);
+        target.push(...moved);
+        state.moves += 1;
+        state.score += points + bonus;
+        state.levelPours += points;
+        state.levelBottleBonus += bonus;
+        state.highScore = Math.max(state.highScore, state.score);
+        const oldChain = state.chain;
+        state.chain = Math.min(5, state.chain + 1);
+        state.selected = null;
+
+        renderBoard(targetIndex, target.length - amount);
+        later(() => {
+          if (activeStream) activeStream.classList.add("fade");
+        }, 520);
+        const p = PALETTE[state.hueMap[color]];
+        if (bonus) {
+          setHint(`${p.name} bottle sealed — +${bonus} bonus. Chain ${oldChain} · now ×${state.chain}.`);
+          playPour(state.hueMap[color], amount, true);
+        } else {
+          setHint(`${p.name} poured · ${amount} layer${amount > 1 ? "s" : ""} · chain ×${state.chain}.`);
+          playPour(state.hueMap[color], amount, false);
+        }
+        floatScore(targetIndex, points + bonus, state.hueMap[color], Boolean(bonus));
+        bump(scoreEl);
+        save();
+
+        if (isWon()) {
+          state.won = true;
+          updateHud();
+          later(() => completeLevel(), 640);
+          return;
+        }
+        later(() => finishPour(token), reduceMotion() ? 30 : 620);
+      }
+
+      function finishPour(token) {
+        if (token !== state.animToken || state.won) return;
+        state.locked = false;
+        if (state.pour) {
+          const pouring = board.children[state.pour.index];
+          const target = board.children[state.pour.target];
+          if (pouring) pouring.classList.remove("pouring");
+          if (target) target.classList.remove("pour-target");
+          state.pour = null;
+        }
+        if (activeStream) activeStream.classList.add("fade");
+        later(() => {
+          streamLayer.replaceChildren();
+          activeStream = null;
+        }, 320);
+        updateHud();
+      }
+
+      function isWon() {
+        return state.tubes.every((t) => t.length === 0 || (t.length === CAP && t.every((c) => c === t[0])));
+      }
+
+      function floatScore(targetIndex, total, hue, completed) {
+        const btn = board.children[targetIndex];
+        if (!btn) return;
+        const br = btn.getBoundingClientRect();
+        const st = stage.getBoundingClientRect();
+        const p = PALETTE[hue];
+        const el = document.createElement("div");
+        el.className = "floater";
+        el.style.left = `${br.left + br.width / 2 - st.left}px`;
+        el.style.top = `${br.top + br.height * 0.03 - st.top}px`;
+        el.style.color = p.light;
+        el.innerHTML = `+${fmt.format(total)}${completed ? "<small>BOTTLE SEALED</small>" : ""}`;
+        stage.appendChild(el);
+        later(() => el.remove(), 1250);
+      }
+
+      function bump(el) {
+        el.classList.remove("bump");
+        void el.offsetWidth;
+        el.classList.add("bump");
+      }
+
+      function completeLevel() {
+        if (!state.won) return;
+        state.locked = true;
+        state.selected = null;
+        state.levelComplete = true;
+        const level = LEVELS[state.levelIndex];
+        const stars = state.moves <= level.par + 2 ? 3 : state.moves <= level.par + 8 ? 2 : 1;
+        const levelBonus = 250 + Math.max(0, level.par + 8 - state.moves) * 15 + stars * 100;
+        state.score += levelBonus;
+        state.highScore = Math.max(state.highScore, state.score);
+        state.levelPours = state.levelPours;
+        state.stars[state.levelIndex] = Math.max(state.stars[state.levelIndex], stars);
+        if (state.bestMoves[state.levelIndex] == null || state.moves < state.bestMoves[state.levelIndex]) {
+          state.bestMoves[state.levelIndex] = state.moves;
+        }
+        if (state.levelIndex < 9) state.unlocked = Math.max(state.unlocked, state.levelIndex + 1);
+        save();
+        updateHud();
+
+        const final = state.levelIndex === 9;
+        $("modalEyebrow").textContent = final ? "ALL 10 LEVELS CLEAR" : `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} CLEAR`;
+        $("modalTitle").textContent = final ? "Spectrum mastered." : `${level.name} sorted.`;
+        $("modalText").textContent = final
+          ? `Every wavelength is in its place. Final score ${fmt.format(state.score)}.`
+          : `${state.moves} moves · ${stars} star${stars > 1 ? "s" : ""}. A clean pour through the spectrum.`;
+        [...$("starRow").children].forEach((star, i) => star.classList.toggle("on", i < stars));
+        const rows = [
+          ["Pour points", `+${fmt.format(state.levelPours)}`],
+          ["Bottle bonuses", `+${fmt.format(state.levelBottleBonus)}`],
+          ["Level bonus", `+${fmt.format(levelBonus)}`],
+          ["Total score", fmt.format(state.score)]
+        ];
+        $("breakdown").innerHTML = rows.map(([label, value], i) => `<div class="breakdown-row${i === 3 ? " total" : ""}"><span>${label}</span><strong>${value}</strong></div>`).join("");
+        $("modalButton").textContent = final ? "Play again" : "Next level";
+        updateDots();
+        $("nextButton").hidden = final;
+        $("overlay").hidden = false;
+        document.title = final ? "Prism Pour — Spectrum mastered" : `Prism Pour — Level ${state.levelIndex + 1} clear`;
+        playWin(final);
+        later(() => $("modalButton").focus(), 60);
+      }
+
+      function nextLevel() {
+        $("overlay").hidden = true;
+        if (state.levelIndex >= 9) {
+          state.score = 0;
+          state.levelComplete = false;
+          state.levelIndex = 0;
+          save();
+          loadLevel(0);
+          return;
+        }
+        loadLevel(state.levelIndex + 1);
+      }
+
+      function undo() {
+        if (state.locked || !state.history.length) return;
+        const snapshot = state.history.pop();
+        state.tubes = snapshot.tubes.map((t) => t.slice());
+        state.score = snapshot.score;
+        state.moves = snapshot.moves;
+        state.chain = snapshot.chain;
+        state.levelPours = snapshot.levelPours;
+        state.levelBottleBonus = snapshot.levelBottleBonus;
+        state.selected = null;
+        state.pour = null;
+        state.won = false;
+        $("nextButton").hidden = true;
+        renderBoard();
+        setHint("Last pour undone. Chain restored.");
+        playUndo();
+        save();
+      }
+
+      function restart() {
+        if (state.locked) return;
+        state.animToken++;
+        clearTimers();
+        streamLayer.replaceChildren();
+        activeStream = null;
+        state.tubes = state.initial.map((t) => t.slice());
+        state.score = state.levelStartScore;
+        state.moves = 0;
+        state.chain = 1;
+        state.history = [];
+        state.selected = null;
+        state.pour = null;
+        state.won = false;
+        state.levelPours = 0;
+        state.levelBottleBonus = 0;
+        state.levelComplete = false;
+        $("nextButton").hidden = true;
+        renderBoard();
+        setHint("Level reset. Find the matching colors.");
+        playUndo();
+        save();
+      }
+
+      let audio = null;
+      function audioContext() {
+        if (!state.sound) return null;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          if (!audio) audio = new Ctx();
+          if (audio.state === "suspended") audio.resume();
+          return audio;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function tone(freq, duration, type = "sine", volume = 0.035, delay = 0, slideTo = null) {
+        const ctx = audioContext();
+        if (!ctx) return;
+        const start = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), start + duration);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + duration + 0.03);
+      }
+
+      function waterNoise(duration = 0.12, volume = 0.012) {
+        const ctx = audioContext();
+        if (!ctx) return;
+        const length = Math.floor(ctx.sampleRate * duration);
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = 1200;
+        filter.Q.value = 0.7;
+        const gain = ctx.createGain();
+        gain.gain.value = volume;
+        source.connect(filter).connect(gain).connect(ctx.destination);
+        source.start();
+      }
+
+      function playClick() {
+        tone(620, 0.055, "sine", 0.018);
+      }
+
+      function playPour(hue, amount, completed) {
+        const freq = 170 + hue * 24;
+        tone(freq, 0.18, "sine", 0.03, 0, freq * (1.7 + amount * 0.08));
+        waterNoise(0.13, 0.012);
+        if (completed) {
+          tone(freq * 2.2, 0.12, "triangle", 0.025, 0.08);
+          tone(freq * 2.8, 0.14, "sine", 0.022, 0.15);
+          waterNoise(0.16, 0.018);
+        }
+      }
+
+      function playError() {
+        tone(135, 0.15, "sine", 0.035, 0, 95);
+      }
+
+      function playUndo() {
+        tone(410, 0.09, "sine", 0.025);
+        tone(300, 0.11, "sine", 0.022, 0.06);
+      }
+
+      function playWin(final) {
+        const notes = final ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => tone(n, 0.26, "triangle", 0.03, i * 0.09));
+        waterNoise(0.3, 0.02);
+      }
+
+      function updateSoundButton() {
+        $("soundButton").classList.toggle("muted", !state.sound);
+        $("soundButton").setAttribute("aria-label", state.sound ? "Mute sound" : "Enable sound");
+        $("soundButton").title = state.sound ? "Mute sound" : "Enable sound";
+      }
+
+      function openHelp() {
+        $("helpOverlay").hidden = false;
+        $("helpDone").focus();
+      }
+
+      function closeHelp() {
+        $("helpOverlay").hidden = true;
+        $("helpButton").focus();
+      }
+
+      $("soundButton").addEventListener("click", () => {
+        state.sound = !state.sound;
+        updateSoundButton();
+        if (state.sound) playClick();
+        save();
+      });
+      $("helpButton").addEventListener("click", openHelp);
+      $("closeHelp").addEventListener("click", closeHelp);
+      $("helpDone").addEventListener("click", closeHelp);
+      $("helpOverlay").addEventListener("click", (event) => {
+        if (event.target === $("helpOverlay")) closeHelp();
+      });
+      $("undoButton").addEventListener("click", undo);
+      $("restartButton").addEventListener("click", restart);
+      $("nextButton").addEventListener("click", nextLevel);
+      $("modalButton").addEventListener("click", nextLevel);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !$("helpOverlay").hidden) {
+          closeHelp();
+          return;
+        }
+        if (event.key === "Escape" && state.selected !== null && !state.locked) {
+          state.selected = null;
+          updateSelection();
+          setHint("Selection cleared.");
+          return;
+        }
+        if (!$("helpOverlay").hidden) return;
+        if (event.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
+        const key = event.key.toLowerCase();
+        if (key === "u") undo();
+        if (key === "r") restart();
+        if (key === "m") $("soundButton").click();
+        if (key === "?" || key === "h") $("helpButton").click();
+      });
+
+      buildDefs();
+      loadSave();
+      updateSoundButton();
+      loadLevel(state.levelIndex);
+    })();
+
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>

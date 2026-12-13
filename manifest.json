@@ -1,0 +1,19 @@
+{
+  "name": "Prism Pour — Additive Color Sort",
+  "short_name": "Prism Pour",
+  "description": "A luminous liquid color-sorting puzzle game.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05060e",
+  "theme_color": "#05060e",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
